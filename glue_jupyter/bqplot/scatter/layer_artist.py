@@ -53,6 +53,10 @@ DATA_PROPERTIES = {
     "size_mode",
     "density_map",
     "vector_visible",
+    "xerr_visible",
+    "yerr_visible",
+    "xerr_att",
+    "yerr_att",
     "vx_att",
     "vy_att",
     "vector_arrowhead",
@@ -128,6 +132,8 @@ class BqplotScatterLayerArtist(LayerArtist):
         self.line_mark.opacities = [self.state.alpha]
         self.line_mark.visible = False
 
+        self.error_bars = bqplot.Lines(scales=self.view.scales, x=[], y=[], visible=False)
+
         # Vectors
 
         self.scale_size_vector = bqplot.LinearScale(min=0, max=1)
@@ -165,6 +171,7 @@ class BqplotScatterLayerArtist(LayerArtist):
 
         self.view.figure.marks = list(self.view.figure.marks) + [
             self.density_mark,
+            self.error_bars,
             self.scatter_mark,
             self.vector_mark,
             self.vector_lines,
@@ -221,6 +228,22 @@ class BqplotScatterLayerArtist(LayerArtist):
         else:
             self.scatter_mark.x = []
             self.scatter_mark.y = []
+
+        x_segments, y_segments = [], []
+        if not self.state.density_map:
+            for axis, visible, attribute in (
+                ("x", self.state.xerr_visible, self.state.xerr_att),
+                ("y", self.state.yerr_visible, self.state.yerr_att),
+            ):
+                if visible and attribute is not None:
+                    error = np.asarray(self.layer[attribute], dtype=float).ravel()
+                    dx, dy = (error, 0) if axis == "x" else (0, error)
+                    # Separate each point's error bar from the next one.
+                    gap = np.full(x.shape, np.nan)
+                    x_segments.append(np.column_stack((x - dx, x + dx, gap)).ravel())
+                    y_segments.append(np.column_stack((y - dy, y + dy, gap)).ravel())
+        self.error_bars.x = np.concatenate(x_segments) if x_segments else []
+        self.error_bars.y = np.concatenate(y_segments) if y_segments else []
 
         if self.state.line_visible:
             self.line_mark_gl.x = x.astype(np.float32).ravel()
@@ -390,7 +413,10 @@ class BqplotScatterLayerArtist(LayerArtist):
                 self.scale_color_vector.min = float_or_none(self.state.cmap_vmin)
                 self.scale_color_vector.max = float_or_none(self.state.cmap_vmax)
 
-        for mark in [self.scatter_mark, self.line_mark_gl, self.line_mark,
+        if force or "color" in changed:
+            self.error_bars.colors = [color2hex(self.state.color)]
+
+        for mark in [self.error_bars, self.scatter_mark, self.line_mark_gl, self.line_mark,
                      self.vector_mark, self.vector_lines, self.density_mark]:
 
             if mark is None:
@@ -405,6 +431,7 @@ class BqplotScatterLayerArtist(LayerArtist):
             self.line_mark_gl.visible = self.state.visible and self.state.line_visible
             self.density_mark.visible = (self.state.visible and self.state.density_map
                                          and self.state.markers_visible)
+            self.error_bars.visible = self.state.visible and len(self.error_bars.x) > 0
             self.vector_lines.visible = self.state.visible and self.state.vector_visible
 
     def _update_scatter(self, force=False, **kwargs):
@@ -440,6 +467,8 @@ class BqplotScatterLayerArtist(LayerArtist):
         marks = self.view.figure.marks[:]
         marks.remove(self.density_mark)
         self.density_mark = None
+        marks.remove(self.error_bars)
+        self.error_bars = None
         marks.remove(self.scatter_mark)
         self.scatter_mark = None
         if self.line_mark_gl in marks:
@@ -456,6 +485,9 @@ class BqplotScatterLayerArtist(LayerArtist):
         return super().remove()
 
     def clear(self):
+        if self.error_bars is not None:
+            self.error_bars.x = []
+            self.error_bars.y = []
         if self.scatter_mark is not None:
             self.scatter_mark.x = []
             self.scatter_mark.y = []
@@ -480,6 +512,7 @@ class BqplotScatterLayerArtist(LayerArtist):
             item
             for layer in sorted_layers
             for item in (layer.density_mark,
+                         layer.error_bars,
                          layer.scatter_mark,
                          layer.line_mark_gl
                          if layer.state.linestyle == 'solid' else layer.line_mark,

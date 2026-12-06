@@ -1,5 +1,6 @@
 from itertools import permutations
 
+import numpy as np
 import pytest
 
 from bqplot_linlog import LinLogScale
@@ -141,13 +142,37 @@ def test_non_hex_colors(app, dataxyz):
     dataxyz.subsets[0].style.color = 'purple'
 
 
+def test_error_bars(app):
+    data = app.add_data(data={'x': [2., 4.], 'y': [5., 9.], 'err': [0.5, 1.]})[0]
+    viewer = app.scatter2d(data=data)
+    layer = viewer.layers[0]
+    bars = layer.error_bars
+    assert not bars.visible
+    layer.state.xerr_att = layer.state.yerr_att = data.id['err']
+    layer.state.xerr_visible = True
+    np.testing.assert_allclose(bars.x, [1.5, 2.5, np.nan, 3., 5., np.nan])
+    np.testing.assert_allclose(bars.y, [5., 5., np.nan, 9., 9., np.nan])
+    layer.state.yerr_visible = True
+    assert len(bars.x) == 12
+    layer.state.xerr_visible = False
+    np.testing.assert_allclose(bars.y, [4.5, 5.5, np.nan, 8., 10., np.nan])
+    layer.state.yerr_att = data.id['x']
+    np.testing.assert_allclose(bars.y, [3., 7., np.nan, 5., 13., np.nan])
+    layer.state.visible = False
+    assert not bars.visible
+    layer.state.visible = True
+    assert bars.visible
+    layer.state.yerr_visible = False
+    assert not bars.visible
+
+
 def test_remove(app, dataxz, dataxyz):
     s = app.scatter2d(data=dataxyz)
     s.add_data(dataxz)
     app.data_collection.new_subset_group(subset_state=dataxz.id['x'] > 1, label='test')
-    assert len(s.figure.marks) == 16
+    assert len(s.figure.marks) == 20
     s.remove_data(dataxyz)
-    assert len(s.figure.marks) == 8
+    assert len(s.figure.marks) == 10
     s.remove_data(dataxz)
     assert len(s.figure.marks) == 0
 
