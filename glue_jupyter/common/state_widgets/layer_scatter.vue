@@ -87,6 +87,13 @@
                 <v-select label="linestyle" :items="linestyle_items" v-model="linestyle_selected" hide-details />
             </div>
         </template>
+        <template v-if="!density_map">
+            <div class="text-subtitle-2 font-weight-bold">Error bars</div>
+            <v-switch label="x error bars" v-model="xerr_visible" hide-details />
+            <v-select v-if="xerr_visible" label="x uncertainty" :items="xerr_att_items" v-model="xerr_att_selected" hide-details />
+            <v-switch label="y error bars" v-model="yerr_visible" hide-details />
+            <v-select v-if="yerr_visible" label="y uncertainty" :items="yerr_att_items" v-model="yerr_att_selected" hide-details />
+        </template>
         <div class="text-subtitle-2 font-weight-bold" :style="markers_visible ? {} : {marginTop: '6px'}">Vectors</div>
         <div>
             <div class="slider-label">show vectors</div>
